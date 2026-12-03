@@ -30,6 +30,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y lua5.2
 
+      - name: Validate workflow YAML
+        run: |
+          ruby -ryaml -e 'ARGV.each { |file| YAML.load_file(file); puts "PASS: #{file}" }' .github/workflows/*.yml
+
       - name: Test release automation
         run: python -m unittest discover -s tests -p 'test_*.py' -v
 

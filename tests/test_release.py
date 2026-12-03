@@ -117,6 +117,22 @@ class PrepareReleaseTests(unittest.TestCase):
             self.assertIn("    - Player-facing change", changelog)
             self.assertNotIn("Queued note", changelog)
 
+    def test_queued_notes_are_used_when_no_explicit_notes_are_given(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_project(root)
+            (root / "release-notes.txt").write_text("Queued player-facing change\\n", encoding="utf-8")
+            subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=root, check=True)
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-m", "Initial"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "tag", "v0.1.0"], cwd=root, check=True)
+
+            prepare_release.prepare(root, "patch", "", "2026-12-04")
+            changelog = (root / "changelog.txt").read_text(encoding="utf-8")
+            self.assertIn("    - Queued player-facing change", changelog)
+
     def test_current_mode_does_not_modify_release_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

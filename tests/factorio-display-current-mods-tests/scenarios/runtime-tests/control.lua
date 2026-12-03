@@ -77,12 +77,35 @@ local function run_initial_tests()
         "ticker includes the test mod and its active version"
     )
 
+    local expected_mod_count = 0
+    for name, version in pairs(script.active_mods) do
+        if name ~= "base" and name ~= "core" and name ~= "space-age"
+            and name ~= "quality" and name ~= "elevated-rails" then
+            expected_mod_count = expected_mod_count + 1
+            local found = false
+            for _, entry in ipairs(state.entries) do
+                if entry.name == name and entry.version == version then
+                    found = true
+                    break
+                end
+            end
+            assert_true(found, "active mod and exact version are present: " .. name)
+        end
+    end
+    assert_equal(state.mod_count, expected_mod_count, "ticker includes every non-built-in active mod")
+
     for index = 2, #state.entries do
         assert_true(
             string.lower(state.entries[index - 1].name) <= string.lower(state.entries[index].name),
             "active mod names are sorted alphabetically at index " .. index
         )
+        assert_equal(
+            state.entries[index].version,
+            script.active_mods[state.entries[index].name],
+            "entry version matches Factorio's active-mod data"
+        )
     end
+    assert_true(state.shortcut_available, "shortcut is available to the player")
 
     if script.active_mods.base then
         assert_true(
@@ -135,6 +158,32 @@ local function run_initial_tests()
     local player_settings = settings.get_player_settings(player)
     local default_x = player_settings["current-mods-display-x"].value
     local default_y = player_settings["current-mods-display-y"].value
+
+    remote.call(TEST_INTERFACE, "move_floating", player.index, 1, 1)
+    remote.call(TEST_INTERFACE, "snap_floating", player.index)
+    state = get_state(player)
+    assert_equal(state.floating_x, 0, "floating window snaps to the left edge")
+    assert_equal(state.floating_y, 0, "floating window snaps to the top edge")
+
+    remote.call(
+        TEST_INTERFACE,
+        "move_floating",
+        player.index,
+        player.display_resolution.width + 100,
+        player.display_resolution.height + 100
+    )
+    remote.call(TEST_INTERFACE, "snap_floating", player.index)
+    state = get_state(player)
+    local max_x = math.max(
+        0,
+        player.display_resolution.width - (state.floating_width + 12) * player.display_scale
+    )
+    local max_y = math.max(
+        0,
+        player.display_resolution.height - 28 * player.display_scale
+    )
+    assert_true(state.floating_x <= max_x, "floating window snaps inside the right screen edge")
+    assert_true(state.floating_y <= max_y, "floating window snaps inside the bottom screen edge")
 
     remote.call(TEST_INTERFACE, "move_floating", player.index, default_x + 123, default_y + 45)
     state = get_state(player)
@@ -195,6 +244,8 @@ local function run_initial_tests()
     assert_true(state.offset ~= offset_before_manual_advance, "ticker advances by UTF-8 character boundaries")
 
     remote.call(TEST_INTERFACE, "profile_advance_ticker", player.index, 1000)
+    state = get_state(player)
+    assert_true(state.ticker_offset_is_utf8_boundary, "ticker offset never splits a UTF-8 character")
 
     set_mode(player, "docked")
     state = get_state(player)

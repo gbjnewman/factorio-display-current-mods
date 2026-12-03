@@ -424,21 +424,20 @@ local function reposition_gui(event, player)
 end
 
 local function on_nth_tick_6()
-    for _, player in pairs(game.players) do
+    for _, player in pairs(game.connected_players) do
         local state = storage.current_mods_display
             and storage.current_mods_display[player.name]
-        if player.connected and state and state.visible then
+        if state and state.visible then
             advance_player_ticker(player)
         end
     end
 end
 
 local function on_nth_tick_hour()
-    for _, player in pairs(game.players) do
+    for _, player in pairs(game.connected_players) do
         local state = storage.current_mods_display
             and storage.current_mods_display[player.name]
-        if player.connected and state and state.visible
-            and get_display_mode(player) == "floating" then
+        if state and state.visible and get_display_mode(player) == "floating" then
             snap_gui(player)
         end
     end
@@ -575,6 +574,7 @@ if script.active_mods["factorio-display-current-mods-tests"] then
             local frame = player.gui.screen[C.GUI_FRAME_NAME]
             local label = frame and frame[C.GUI_LABEL_NAME]
             local button = get_docked_button(player)
+            local offset_byte = state.cycle and string.byte(state.cycle, state.offset)
 
             return {
                 display_mode = get_display_mode(player),
@@ -606,7 +606,10 @@ if script.active_mods["factorio-display-current-mods-tests"] then
                 entries = state.entries,
                 offset = state.offset,
                 cycle_length = state.cycle_length,
-                scrollable = state.scrollable
+                scrollable = state.scrollable,
+                ticker_offset_is_utf8_boundary = not offset_byte
+                    or offset_byte < 128
+                    or offset_byte >= 192
             }
         end,
 
@@ -640,6 +643,10 @@ if script.active_mods["factorio-display-current-mods-tests"] then
                 error("Cannot move the display while it is not floating")
             end
             set_gui_location(player, x, y)
+        end,
+
+        snap_floating = function(player_index)
+            snap_gui(get_test_player(player_index))
         end,
 
         reset_position = function(player_index)
