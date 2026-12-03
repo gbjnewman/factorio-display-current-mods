@@ -121,7 +121,7 @@ class PrepareReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_project(root)
-            (root / "release-notes.txt").write_text("Queued player-facing change\\n", encoding="utf-8")
+            (root / "release-notes.txt").write_text("Queued player-facing change\n", encoding="utf-8")
             subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
             subprocess.run(["git", "config", "user.name", "Test"], cwd=root, check=True)
             subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=root, check=True)
