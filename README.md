@@ -14,7 +14,7 @@ The list comes from Factorio's active-mod data. Disabled mods and mods that are 
 
 - **Show current mods display** — show or hide the ticker.
 - **Display mode** — Floating or Docked.
-- **Include built-in mods** — include Factorio's built-in mods.
+- **Include built-in mods** — include base, core, space-age, quality, elevated-rails and recycler.
 - **Show mod versions** — show each mod's loaded version.
 - **Show mod count** — prefix the ticker with the number of listed mods.
 - **Ticker separator** — choose a bullet, vertical bar, slash or comma.

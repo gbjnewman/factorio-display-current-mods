@@ -80,7 +80,7 @@ local function run_initial_tests()
     local expected_mod_count = 0
     for name, version in pairs(script.active_mods) do
         if name ~= "base" and name ~= "core" and name ~= "space-age"
-            and name ~= "quality" and name ~= "elevated-rails" then
+            and name ~= "quality" and name ~= "elevated-rails" and name ~= "recycler" then
             expected_mod_count = expected_mod_count + 1
             local found = false
             for _, entry in ipairs(state.entries) do
@@ -107,11 +107,16 @@ local function run_initial_tests()
     end
     assert_true(state.shortcut_available, "shortcut is available to the player")
 
-    if script.active_mods.base then
-        assert_true(
-            not string.find(state.ticker_text, "base " .. script.active_mods.base, 1, true),
-            "built-in mods are excluded by default"
-        )
+    for _, builtin_name in ipairs({
+        "base", "core", "space-age", "quality", "elevated-rails", "recycler"
+    }) do
+        local version = script.active_mods[builtin_name]
+        if version then
+            assert_true(
+                not string.find(state.ticker_text, builtin_name .. " " .. version, 1, true),
+                "built-in mod is excluded by default: " .. builtin_name
+            )
+        end
     end
 
     assert_equal(state.show_versions, true, "versions are shown by default")
@@ -122,12 +127,17 @@ local function run_initial_tests()
 
     set_setting(player, "current-mods-display-include-builtins", true)
     state = get_state(player)
-    if script.active_mods.base then
-        assert_contains(
-            state.ticker_text,
-            "base " .. script.active_mods.base,
-            "built-in mods can be included"
-        )
+    for _, builtin_name in ipairs({
+        "base", "core", "space-age", "quality", "elevated-rails", "recycler"
+    }) do
+        local version = script.active_mods[builtin_name]
+        if version then
+            assert_contains(
+                state.ticker_text,
+                builtin_name .. " " .. version,
+                "built-in mod can be included: " .. builtin_name
+            )
+        end
     end
 
     set_setting(player, "current-mods-display-show-versions", false)

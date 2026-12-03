@@ -6,7 +6,8 @@ local BUILTIN_MODS = {
     base = true,
     ["space-age"] = true,
     quality = true,
-    ["elevated-rails"] = true
+    ["elevated-rails"] = true,
+    recycler = true
 }
 
 local SEPARATORS = {
