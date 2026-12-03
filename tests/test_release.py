@@ -165,6 +165,16 @@ class PackageTests(unittest.TestCase):
                 package_mod.verify(root, archive)
 
 
+class PortalMetadataTests(unittest.TestCase):
+    def test_mod_is_classified_as_a_factorio_utility(self):
+        metadata = json.loads(
+            (Path(__file__).resolve().parents[1] / "portal" / "metadata.json")
+            .read_text(encoding="utf-8")
+        )
+        self.assertEqual(metadata["category"], "utilities")
+        self.assertNotIn("tags", metadata)
+
+
 class PortalTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

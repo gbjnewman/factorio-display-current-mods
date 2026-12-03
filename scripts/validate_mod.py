@@ -130,6 +130,30 @@ def check_changelog(info):
         fail("changelog.txt must not contain tabs")
 
 
+def check_portal_metadata():
+    metadata_path = ROOT / "portal" / "metadata.json"
+    if not metadata_path.is_file():
+        fail("Missing portal/metadata.json")
+
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    categories = {
+        "no-category", "content", "overhaul", "tweaks", "utilities",
+        "scenarios", "mod-packs", "localizations", "internal"
+    }
+    if metadata.get("category") not in categories:
+        fail(f"Invalid Mod Portal category: {metadata.get('category')!r}")
+    if not metadata.get("license"):
+        fail("Mod Portal metadata must specify a licence")
+    for field in ("homepage", "source_url"):
+        if not str(metadata.get(field, "")).startswith("https://"):
+            fail(f"Mod Portal metadata field {field} must be an HTTPS URL")
+    for filename in ("description.md", "faq.md"):
+        if not (ROOT / "portal" / filename).is_file():
+            fail(f"Missing portal/{filename}")
+    if "tags" in metadata and not isinstance(metadata["tags"], list):
+        fail("Mod Portal tags must be a list")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package-dir", type=Path, default=ROOT / "dist")
@@ -143,9 +167,11 @@ def main():
         localisation_count = check_localisation()
         check_runtime_cadence()
         check_changelog(info)
+        check_portal_metadata()
         archive = package_mod.build(ROOT)
         print(f"PASS: metadata ({info['name']} {info['version']}, Factorio {info['factorio_version']})")
         print(f"PASS: localisation ({localisation_count} referenced keys)")
+        print("PASS: Mod Portal metadata")
         print(f"PASS: release package ({archive.relative_to(ROOT)})")
     except (OSError, ValueError, json.JSONDecodeError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
