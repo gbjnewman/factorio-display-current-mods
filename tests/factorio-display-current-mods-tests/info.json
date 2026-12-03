@@ -1,0 +1,12 @@
+{
+  "name": "factorio-display-current-mods-tests",
+  "version": "1.0.0",
+  "title": "Current Mods Display Runtime Tests",
+  "author": "OpenAI",
+  "description": "CI-only runtime test scenario for Current Mods Display.",
+  "dependencies": [
+    "base >= 2.1.2",
+    "factorio-display-current-mods >= 0.1.0"
+  ],
+  "factorio_version": "2.1"
+}

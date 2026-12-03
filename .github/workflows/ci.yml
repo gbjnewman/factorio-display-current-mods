@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Factorio 2.1.25 tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Lua 5.2 compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.2
+
+      - name: Validate workflow YAML
+        run: |
+          ruby -ryaml -e 'ARGV.each { |file| YAML.load_file(file); puts "PASS: #{file}" }' .github/workflows/*.yml
+
+      - name: Test release automation
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+
+      - name: Check Lua syntax
+        run: |
+          find . -name '*.lua' -not -path './.git/*' -print0 | xargs -0 -n1 luac5.2 -p
+
+      - name: Validate mod and build release ZIP
+        run: python scripts/validate_mod.py
+
+      - name: Run Factorio headless runtime tests
+        run: python scripts/run_factorio_runtime_tests.py --package-dir dist
+
+      - name: Upload release ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: current-mods-display-package
+          path: dist/factorio-display-current-mods_*.zip
+          if-no-files-found: error
+
+      - name: Upload Factorio runtime log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factorio-runtime-log
+          path: /tmp/factorio-display-current-mods-runtime-tests/home/.factorio/factorio-current.log
+          if-no-files-found: warn

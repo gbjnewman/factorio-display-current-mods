@@ -1,0 +1,255 @@
+name: Publish Mod Portal Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version increment (Current resumes an unfinished release)
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+          - current
+        default: patch
+      notes:
+        description: Optional player-facing changelog notes (one entry per line)
+        type: string
+        default: ""
+      publish:
+        description: Publish after all tests pass (uncheck for a test-only preview)
+        type: boolean
+        default: true
+      update_information:
+        description: Update the Mod Portal listing when the edit key is available
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: current-mods-display-portal-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.candidate.outputs.version }}
+      source: ${{ steps.candidate.outputs.source }}
+      mode: ${{ steps.candidate.outputs.mode }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Prepare candidate version and changelog
+        id: candidate
+        env:
+          KIND: ${{ inputs.version || 'patch' }}
+          NOTES: ${{ inputs.notes }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Publish must be run from main." >&2
+            exit 1
+          fi
+
+          base=$(python -c 'import json; print(json.load(open("info.json"))["version"])')
+
+          if [ "$KIND" = current ]; then
+            source=$(git rev-parse "v$base^{commit}")
+            git merge-base --is-ancestor "v$base" HEAD
+            git worktree add --detach "$RUNNER_TEMP/recorded-release" "$source"
+            python "$RUNNER_TEMP/recorded-release/scripts/validate_mod.py"
+            mkdir -p dist
+            cp "$RUNNER_TEMP/recorded-release/dist/factorio-display-current-mods_$base.zip" dist/
+            version="$base"
+            mode=current
+          elif [ -z "$(git tag --list 'v*')" ]; then
+            if [ -n "$NOTES" ]; then
+              echo "For the initial release, edit the first section of changelog.txt; leave Notes blank." >&2
+              exit 1
+            fi
+            version="$base"
+            source=$(git rev-parse HEAD)
+            mode=initial
+            python scripts/validate_mod.py
+          else
+            python scripts/mod_portal.py check-base "$base"
+            version=$(python scripts/prepare_release.py "$KIND" --notes="$NOTES")
+            source=$(git rev-parse HEAD)
+            mode=new
+            python scripts/validate_mod.py
+          fi
+
+          zip="dist/factorio-display-current-mods_$version.zip"
+          test -f "$zip"
+          portal_status=$(python scripts/mod_portal.py preflight "$zip" --public | tail -1)
+          github_status=$(python scripts/github_release.py check "$GITHUB_REPOSITORY" "v$version" "$zip")
+
+          if [ "$mode" = new ]; then
+            if [ "$portal_status" != upload ] || [ "$github_status" != missing ]; then
+              echo "A new release must be absent from both release services before publishing." >&2
+              exit 1
+            fi
+          elif [ "$mode" = initial ]; then
+            if [ "$github_status" != missing ]; then
+              echo "The initial GitHub release/tag already exists; use Current to resume it." >&2
+              exit 1
+            fi
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Release candidate"
+            echo "- Version: $version"
+            echo "- Mode: $mode"
+            echo "- Mod Portal state: $portal_status"
+            echo "- GitHub release state: $github_status"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Store release candidate ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-candidate
+          path: dist/factorio-display-current-mods_*.zip
+          if-no-files-found: error
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the exact candidate source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.source }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Lua 5.2 compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.2
+
+      - name: Download release candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: release-candidate
+          path: dist
+
+      - name: Test release automation
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+
+      - name: Check Lua syntax
+        run: |
+          find . -name '*.lua' -not -path './.git/*' -print0 | xargs -0 -n1 luac5.2 -p
+
+      - name: Run candidate ZIP inside Factorio headless
+        run: python scripts/run_factorio_runtime_tests.py --package-dir dist
+
+      - name: Upload Factorio runtime log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-factorio-runtime-log
+          path: /tmp/factorio-display-current-mods-runtime-tests/home/.factorio/factorio-current.log
+          if-no-files-found: warn
+
+  publish:
+    needs: [prepare, test]
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      SOURCE: ${{ needs.prepare.outputs.source }}
+      MODE: ${{ needs.prepare.outputs.mode }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download tested release ZIP
+        uses: actions/download-artifact@v4
+        with:
+          name: release-candidate
+          path: dist
+
+      - name: Record the tested version and immutable Git tag
+        run: |
+          git fetch origin main --tags
+          tag="v$VERSION"
+
+          if [ "$MODE" = new ]; then
+            test "$(git rev-parse origin/main)" = "$SOURCE"
+            python - <<'PY'
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
+          version = os.environ["VERSION"]
+          folder = "factorio-display-current-mods_" + version
+          with ZipFile(f"dist/{folder}.zip") as archive:
+              for filename in ("info.json", "changelog.txt"):
+                  Path(filename).write_bytes(archive.read(f"{folder}/{filename}"))
+          PY
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add info.json changelog.txt
+            if [ -f release-notes.txt ]; then
+              git rm -f release-notes.txt
+            fi
+            git commit -m "Release $tag"
+            git tag "$tag"
+            git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag:refs/tags/$tag"
+          elif [ "$MODE" = initial ]; then
+            test "$(git rev-parse origin/main)" = "$SOURCE"
+            if ! git show-ref --verify --quiet "refs/tags/$tag"; then
+              git tag "$tag" "$SOURCE"
+              git push origin "refs/tags/$tag:refs/tags/$tag"
+            fi
+          else
+            test "$(git rev-parse "$tag^{commit}")" = "$SOURCE"
+          fi
+
+      - name: Publish tested ZIP to the Factorio Mod Portal
+        env:
+          FACTORIO_MOD_PORTAL_UPLOAD_API_KEY: ${{ secrets.FACTORIO_MOD_PORTAL_UPLOAD_API_KEY || secrets.FACTORIO_MOD_API_KEY }}
+          FACTORIO_MOD_PUBLISH_API_KEY: ${{ secrets.FACTORIO_MOD_PUBLISH_API_KEY }}
+        run: python scripts/mod_portal.py publish "dist/factorio-display-current-mods_$VERSION.zip"
+
+      - name: Create or verify the matching GitHub release
+        run: |
+          python scripts/github_release.py publish "$GITHUB_REPOSITORY" "v$VERSION" "dist/factorio-display-current-mods_$VERSION.zip"
+
+      - name: Update Mod Portal listing information
+        if: inputs.update_information
+        env:
+          FACTORIO_MOD_PORTAL_EDIT_API_KEY: ${{ secrets.FACTORIO_MOD_PORTAL_EDIT_API_KEY || secrets.FACTORIO_MOD_EDIT_API_KEY }}
+        run: |
+          if [ -n "$FACTORIO_MOD_PORTAL_EDIT_API_KEY" ]; then
+            python scripts/mod_portal.py information --apply
+          else
+            echo "::notice::Mod Portal listing update skipped; add FACTORIO_MOD_PORTAL_EDIT_API_KEY to enable it."
+          fi

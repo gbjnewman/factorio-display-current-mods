@@ -1,0 +1,9 @@
+{
+  "name": "factorio-display-current-mods",
+  "version": "0.1.0",
+  "title": "Current Mods Display",
+  "author": "pybren",
+  "description": "Displays the mods active in the current Factorio save as a scrolling ticker, with floating and docked layouts.",
+  "dependencies": ["base >= 2.1.2"],
+  "factorio_version": "2.1"
+}
