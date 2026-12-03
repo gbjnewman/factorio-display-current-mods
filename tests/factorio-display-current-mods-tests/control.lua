@@ -1,0 +1,1 @@
+-- The runtime test scenario is in scenarios/runtime-tests/control.lua.

@@ -1,0 +1,10 @@
+---------------------------------------------------------------------------------------------------
+Version: 0.1.0
+Date: 04. 12. 2026
+
+  Features:
+    - Display active mods and their versions in a scrolling ticker.
+    - Choose between a draggable floating window and a docked top-left ticker.
+    - Save the floating window position and snap it to screen edges.
+    - Configure built-in mods, version display, count, separator and scroll speed.
+---------------------------------------------------------------------------------------------------

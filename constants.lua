@@ -1,0 +1,23 @@
+return {
+    MOD_NAME = "factorio-display-current-mods",
+    GUI_FRAME_NAME = "factorio-display-current-mods-frame",
+    GUI_LABEL_NAME = "factorio-display-current-mods-label",
+    GUI_DOCKED_BUTTON_NAME = "factorio-display-current-mods-docked-button",
+    SHORTCUT_NAME = "current-mods-display-toggle",
+    X_SETTING = "current-mods-display-x",
+    Y_SETTING = "current-mods-display-y",
+    ENABLED_SETTING = "current-mods-display-enabled",
+    MODE_SETTING = "current-mods-display-mode",
+    INCLUDE_BUILTINS_SETTING = "current-mods-display-include-builtins",
+    SHOW_VERSIONS_SETTING = "current-mods-display-show-versions",
+    SHOW_COUNT_SETTING = "current-mods-display-show-count",
+    SEPARATOR_SETTING = "current-mods-display-separator",
+    SCROLL_SPEED_SETTING = "current-mods-display-scroll-speed",
+    GUI_SNAP_MARGIN = 15,
+    DEFAULT_GUI_WIDTH = 520,
+    MIN_GUI_WIDTH = 240,
+    GUI_HEIGHT = 28,
+    SCROLL_UPDATE_TICKS = 6,
+    SCROLL_UPDATES_PER_SECOND = 10,
+    MAX_CAPTION_BYTES = 512
+}

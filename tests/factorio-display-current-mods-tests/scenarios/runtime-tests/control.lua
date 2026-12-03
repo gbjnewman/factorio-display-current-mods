@@ -1,0 +1,235 @@
+local MOD_NAME = "factorio-display-current-mods"
+local TEST_MOD_NAME = "factorio-display-current-mods-tests"
+local TEST_INTERFACE = "current-mods-display-test"
+
+local assertions = 0
+local offset_before_wait = nil
+
+local function assert_equal(actual, expected, description)
+    if actual ~= expected then
+        error(
+            description
+                .. " (expected "
+                .. tostring(expected)
+                .. ", got "
+                .. tostring(actual)
+                .. ")"
+        )
+    end
+
+    assertions = assertions + 1
+    log("[FCM-TEST] PASS: " .. description)
+end
+
+local function assert_true(actual, description)
+    assert_equal(actual, true, description)
+end
+
+local function assert_contains(value, fragment, description)
+    assert_true(
+        type(value) == "string" and string.find(value, fragment, 1, true) ~= nil,
+        description
+    )
+end
+
+local function get_state(player)
+    return remote.call(TEST_INTERFACE, "get_state", player.index)
+end
+
+local function set_mode(player, mode)
+    remote.call(TEST_INTERFACE, "set_display_mode", player.index, mode)
+end
+
+local function set_enabled(player, enabled)
+    remote.call(TEST_INTERFACE, "set_display_enabled", player.index, enabled)
+end
+
+local function set_setting(player, name, value)
+    remote.call(TEST_INTERFACE, "set_setting", player.index, name, value)
+end
+
+local function run_initial_tests()
+    local player = game.get_player(1)
+    assert_true(player ~= nil, "runtime scenario starts with a player")
+    assert_true(script.active_mods[MOD_NAME] ~= nil, "Current Mods Display is loaded")
+    assert_true(script.active_mods[TEST_MOD_NAME] ~= nil, "runtime test mod is loaded")
+    assert_true(remote.interfaces[TEST_INTERFACE] ~= nil, "test-only interface is registered")
+
+    local state = get_state(player)
+    assert_equal(state.display_mode, "floating", "default display mode is floating")
+    assert_equal(state.display_enabled, true, "display is enabled by default")
+    assert_equal(state.floating_visible, true, "floating ticker is created")
+    assert_equal(state.docked_visible, false, "floating mode has no docked button")
+    assert_equal(state.floating_single_line, true, "floating ticker uses a single-line label")
+    assert_equal(state.floating_drag_target_matches, true, "floating ticker retains its drag target")
+    assert_true(state.floating_width >= 240, "floating ticker has a fixed usable width")
+    assert_true(state.scrollable, "active mod list is scrollable")
+    assert_true(state.mod_count >= 2, "at least the display mod and test mod are listed")
+
+    assert_contains(
+        state.ticker_text,
+        MOD_NAME .. " " .. script.active_mods[MOD_NAME],
+        "ticker includes the display mod and its active version"
+    )
+    assert_contains(
+        state.ticker_text,
+        TEST_MOD_NAME .. " " .. script.active_mods[TEST_MOD_NAME],
+        "ticker includes the test mod and its active version"
+    )
+
+    for index = 2, #state.entries do
+        assert_true(
+            string.lower(state.entries[index - 1].name) <= string.lower(state.entries[index].name),
+            "active mod names are sorted alphabetically at index " .. index
+        )
+    end
+
+    if script.active_mods.base then
+        assert_true(
+            not string.find(state.ticker_text, "base " .. script.active_mods.base, 1, true),
+            "built-in mods are excluded by default"
+        )
+    end
+
+    assert_equal(state.show_versions, true, "versions are shown by default")
+    assert_equal(state.include_builtins, false, "built-in mods are excluded by default")
+    assert_equal(state.show_count, false, "mod count is hidden by default")
+    assert_equal(state.separator, "bullet", "bullet is the default separator")
+    assert_equal(state.scroll_speed, 6, "default ticker speed is six characters per second")
+
+    set_setting(player, "current-mods-display-include-builtins", true)
+    state = get_state(player)
+    if script.active_mods.base then
+        assert_contains(
+            state.ticker_text,
+            "base " .. script.active_mods.base,
+            "built-in mods can be included"
+        )
+    end
+
+    set_setting(player, "current-mods-display-show-versions", false)
+    state = get_state(player)
+    assert_true(
+        not string.find(state.ticker_text, MOD_NAME .. " " .. script.active_mods[MOD_NAME], 1, true),
+        "versions can be hidden"
+    )
+
+    set_setting(player, "current-mods-display-show-versions", true)
+    set_setting(player, "current-mods-display-show-count", true)
+    state = get_state(player)
+    assert_true(
+        string.sub(state.ticker_text, 1, #tostring(state.mod_count) + 6)
+            == tostring(state.mod_count) .. " mods:",
+        "mod count can be displayed"
+    )
+
+    set_setting(player, "current-mods-display-separator", "pipe")
+    state = get_state(player)
+    assert_contains(state.ticker_text, " | ", "separator can be changed")
+
+    set_setting(player, "current-mods-display-include-builtins", false)
+    set_setting(player, "current-mods-display-show-count", false)
+    set_setting(player, "current-mods-display-separator", "bullet")
+    set_setting(player, "current-mods-display-show-versions", true)
+
+    local player_settings = settings.get_player_settings(player)
+    local default_x = player_settings["current-mods-display-x"].value
+    local default_y = player_settings["current-mods-display-y"].value
+
+    remote.call(TEST_INTERFACE, "move_floating", player.index, default_x + 123, default_y + 45)
+    state = get_state(player)
+    assert_equal(state.saved_x, default_x + 123, "floating position is saved after movement")
+    assert_equal(state.saved_y, default_y + 45, "floating position saves both coordinates")
+
+    set_mode(player, "docked")
+    state = get_state(player)
+    assert_equal(state.display_mode, "docked", "setting switches to docked mode")
+    assert_equal(state.floating_visible, false, "docked mode removes the floating frame")
+    assert_equal(state.docked_visible, true, "docked mode creates a button")
+    assert_equal(state.docked_button_type, "button", "docked ticker uses a button")
+    assert_equal(state.docked_button_in_mod_gui, true, "docked ticker is in the native mod GUI flow")
+    assert_equal(state.docked_caption, state.ticker_caption, "docked button displays the ticker")
+    assert_equal(state.shortcut_toggled, true, "shortcut is toggled in docked mode")
+
+    remote.call(TEST_INTERFACE, "toggle_shortcut", player.index)
+    state = get_state(player)
+    assert_equal(state.display_mode, "floating", "shortcut switches docked to floating")
+    assert_equal(state.floating_visible, true, "shortcut restores the floating ticker")
+    assert_equal(state.docked_visible, false, "shortcut removes the docked button")
+    assert_equal(state.floating_x, default_x + 123, "floating position survives docking")
+    assert_equal(state.floating_y, default_y + 45, "floating position survives docking on both axes")
+
+    remote.call(TEST_INTERFACE, "reset_position", player.index)
+    state = get_state(player)
+    assert_equal(state.saved_x, default_x, "position reset restores configured x")
+    assert_equal(state.saved_y, default_y, "position reset restores configured y")
+
+    set_mode(player, "docked")
+    set_enabled(player, false)
+    state = get_state(player)
+    assert_equal(state.display_enabled, false, "hide setting disables the display")
+    assert_equal(state.display_mode, "docked", "hiding preserves docked mode")
+    assert_equal(state.floating_visible, false, "hidden docked mode has no floating frame")
+    assert_equal(state.docked_visible, false, "hidden docked mode has no button")
+    assert_equal(state.shortcut_toggled, true, "hidden docked mode retains shortcut state")
+
+    set_enabled(player, true)
+    state = get_state(player)
+    assert_equal(state.docked_visible, true, "show setting restores docked ticker")
+
+    set_mode(player, "floating")
+    set_enabled(player, false)
+    state = get_state(player)
+    assert_equal(state.floating_visible, false, "hidden floating mode removes the frame")
+    assert_equal(state.docked_visible, false, "hidden floating mode has no docked button")
+    assert_equal(state.shortcut_toggled, false, "hidden floating mode retains floating shortcut state")
+
+    set_enabled(player, true)
+    state = get_state(player)
+    assert_equal(state.floating_visible, true, "show setting restores floating ticker")
+
+    set_setting(player, "current-mods-display-scroll-speed", 10)
+    local offset_before_manual_advance = get_state(player).offset
+    remote.call(TEST_INTERFACE, "advance_ticker", player.index)
+    state = get_state(player)
+    assert_true(state.offset ~= offset_before_manual_advance, "ticker advances by UTF-8 character boundaries")
+
+    remote.call(TEST_INTERFACE, "profile_advance_ticker", player.index, 1000)
+
+    set_mode(player, "docked")
+    state = get_state(player)
+    offset_before_wait = state.offset
+    log("[FCM-TEST] Initial runtime checks complete; waiting for scheduled ticker updates.")
+end
+
+local function run_tick_update_tests()
+    local player = game.get_player(1)
+    local state = get_state(player)
+
+    assert_equal(state.display_mode, "docked", "test finishes the interval in docked mode")
+    assert_true(state.offset ~= offset_before_wait, "scheduled ticker updates advance the offset")
+    assert_equal(state.docked_caption, state.ticker_caption, "docked button caption follows the ticker")
+    assert_true(state.docked_caption ~= nil and #state.docked_caption > 0, "docked ticker remains populated")
+
+    log("[FCM-TEST] PASS: " .. assertions .. " runtime assertions completed")
+    script.finish_test(true)
+end
+
+script.on_event(defines.events.on_tick, function(event)
+    if event.tick == 1 then
+        local ok, error_message = pcall(run_initial_tests)
+        if not ok then
+            log("[FCM-TEST] FAIL: " .. tostring(error_message))
+            script.finish_test(false)
+        end
+    elseif event.tick == 61 then
+        local ok, error_message = pcall(run_tick_update_tests)
+        if not ok then
+            log("[FCM-TEST] FAIL: " .. tostring(error_message))
+            script.finish_test(false)
+        end
+    elseif event.tick == 240 then
+        log("[FCM-TEST] FAIL: runtime scenario timed out")
+        script.finish_test(false)
+    end
+end)
