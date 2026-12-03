@@ -208,6 +208,10 @@ local function run_initial_tests()
     assert_equal(state.docked_button_type, "button", "docked ticker uses a button")
     assert_equal(state.docked_button_in_mod_gui, true, "docked ticker is in the native mod GUI flow")
     assert_equal(state.docked_caption, state.ticker_caption, "docked button displays the ticker")
+    assert_true(
+        #state.docked_caption <= 80,
+        "docked button caption is bounded to a single-line width"
+    )
     assert_equal(state.shortcut_toggled, true, "shortcut is toggled in docked mode")
 
     remote.call(TEST_INTERFACE, "toggle_shortcut", player.index)

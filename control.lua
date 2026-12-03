@@ -81,12 +81,13 @@ local function next_utf8_offset(text, offset)
     return next_offset
 end
 
-local function get_ticker_caption(state)
+local function get_ticker_caption(state, max_bytes)
     if not state.scrollable then
         return state.ticker_text
     end
 
-    local end_offset = math.min(#state.loop_text, state.offset + C.MAX_CAPTION_BYTES - 1)
+    max_bytes = max_bytes or C.MAX_CAPTION_BYTES
+    local end_offset = math.min(#state.loop_text, state.offset + max_bytes - 1)
     while end_offset >= state.offset do
         local next_byte = string.byte(state.loop_text, end_offset + 1)
         if not next_byte or next_byte < 128 or next_byte >= 192 then
@@ -176,9 +177,12 @@ end
 
 local function update_ticker_caption(player)
     local state = get_player_state(player)
-    local caption = get_ticker_caption(state)
+    local display_mode = get_display_mode(player)
+    local caption = display_mode == "docked"
+        and get_ticker_caption(state, C.MAX_DOCKED_CAPTION_BYTES)
+        or get_ticker_caption(state)
 
-    if get_display_mode(player) == "docked" then
+    if display_mode == "docked" then
         local button = get_docked_button(player)
         if button and button.valid and button.caption ~= caption then
             button.caption = caption
@@ -249,7 +253,10 @@ end
 local function ensure_docked_button(player)
     local button_flow = get_button_flow(player)
     local button = button_flow[C.GUI_DOCKED_BUTTON_NAME]
-    local caption = get_ticker_caption(get_player_state(player))
+    local caption = get_ticker_caption(
+        get_player_state(player),
+        C.MAX_DOCKED_CAPTION_BYTES
+    )
 
     if button and button.type ~= "button" then
         button.destroy()
@@ -602,7 +609,9 @@ if script.active_mods["factorio-display-current-mods-tests"] then
                 saved_x = state.loc2 and state.loc2.x or nil,
                 saved_y = state.loc2 and state.loc2.y or nil,
                 ticker_text = state.ticker_text,
-                ticker_caption = get_ticker_caption(state),
+                ticker_caption = get_display_mode(player) == "docked"
+                    and get_ticker_caption(state, C.MAX_DOCKED_CAPTION_BYTES)
+                    or get_ticker_caption(state),
                 mod_count = state.mod_count,
                 entries = state.entries,
                 offset = state.offset,
