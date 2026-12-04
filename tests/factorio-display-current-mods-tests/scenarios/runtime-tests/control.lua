@@ -251,12 +251,55 @@ local function run_initial_tests()
     state = get_state(player)
     assert_equal(state.floating_visible, true, "show setting restores floating ticker")
 
-    set_setting(player, "current-mods-display-scroll-speed", 10)
-    local offset_before_manual_advance = get_state(player).offset
-    remote.call(TEST_INTERFACE, "advance_ticker", player.index)
-    state = get_state(player)
-    assert_true(state.offset ~= offset_before_manual_advance, "ticker advances by UTF-8 character boundaries")
+    set_setting(player, "current-mods-display-scroll-speed", 6)
+    local initial_scroll_state = get_state(player)
+    local initial_offset = initial_scroll_state.offset
+    local initial_caption = initial_scroll_state.floating_caption
 
+    remote.call(TEST_INTERFACE, "advance_ticker", player.index, 9)
+    state = get_state(player)
+    assert_equal(state.offset, initial_offset, "six-character speed does not advance before ten 60 Hz ticks")
+    assert_equal(state.scroll_accumulator, 54, "fractional character progress accumulates exactly")
+    assert_equal(state.floating_caption, initial_caption, "GUI caption stays unchanged between character steps")
+
+    remote.call(TEST_INTERFACE, "advance_ticker", player.index, 1)
+    state = get_state(player)
+    assert_true(state.offset ~= initial_offset, "six-character speed advances on the tenth 60 Hz tick")
+    assert_equal(state.scroll_accumulator, 0, "accumulator resets exactly after a character step")
+    assert_true(state.floating_caption ~= initial_caption, "GUI caption updates when a character step is due")
+
+    local first_step_offset = state.offset
+    local first_step_caption = state.floating_caption
+    remote.call(TEST_INTERFACE, "advance_ticker", player.index, 9)
+    state = get_state(player)
+    assert_equal(state.offset, first_step_offset, "next character waits for another ten ticks")
+    assert_equal(state.floating_caption, first_step_caption, "GUI caption is not rewritten between steps")
+
+    remote.call(TEST_INTERFACE, "advance_ticker", player.index, 1)
+    state = get_state(player)
+    assert_true(state.offset ~= first_step_offset, "subsequent character step uses the same ten-tick interval")
+
+    set_setting(player, "current-mods-display-scroll-speed", 1)
+    local slow_speed_offset = get_state(player).offset
+    remote.call(TEST_INTERFACE, "advance_ticker", player.index, 59)
+    state = get_state(player)
+    assert_equal(state.offset, slow_speed_offset, "minimum speed waits for sixty ticks")
+    assert_equal(state.scroll_accumulator, 59, "minimum speed retains fifty-nine sixtieths of progress")
+    remote.call(TEST_INTERFACE, "advance_ticker", player.index, 1)
+    state = get_state(player)
+    assert_true(state.offset ~= slow_speed_offset, "minimum speed advances on the sixtieth tick")
+
+    set_setting(player, "current-mods-display-scroll-speed", 20)
+    local fast_speed_offset = get_state(player).offset
+    remote.call(TEST_INTERFACE, "advance_ticker", player.index, 2)
+    state = get_state(player)
+    assert_equal(state.offset, fast_speed_offset, "maximum speed waits for its third tick")
+    assert_equal(state.scroll_accumulator, 40, "maximum speed accumulates two exact tick increments")
+    remote.call(TEST_INTERFACE, "advance_ticker", player.index, 1)
+    state = get_state(player)
+    assert_true(state.offset ~= fast_speed_offset, "maximum speed advances every third tick")
+
+    set_setting(player, "current-mods-display-scroll-speed", 6)
     remote.call(TEST_INTERFACE, "profile_advance_ticker", player.index, 1000)
     state = get_state(player)
     assert_true(state.ticker_offset_is_utf8_boundary, "ticker offset never splits a UTF-8 character")

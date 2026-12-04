@@ -203,15 +203,17 @@ local function advance_player_ticker(player)
     end
 
     local speed = get_player_setting(player, C.SCROLL_SPEED_SETTING)
-    state.scroll_accumulator = (state.scroll_accumulator or 0)
-        + speed / C.SCROLL_UPDATES_PER_SECOND
 
-    local steps = math.floor(state.scroll_accumulator)
+    -- Accumulate progress in 1/60-character units. This is exact for the
+    -- integer characters-per-second setting and avoids floating-point drift.
+    state.scroll_accumulator = (state.scroll_accumulator or 0) + speed
+    local steps = math.floor(state.scroll_accumulator / C.SCROLL_UPDATES_PER_SECOND)
     if steps < 1 then
         return
     end
 
-    state.scroll_accumulator = state.scroll_accumulator - steps
+    state.scroll_accumulator = state.scroll_accumulator
+        - steps * C.SCROLL_UPDATES_PER_SECOND
     for _ = 1, steps do
         state.offset = next_utf8_offset(state.cycle, state.offset)
     end
@@ -431,7 +433,7 @@ local function reposition_gui(event, player)
     set_gui_location(player, x, y)
 end
 
-local function on_nth_tick_6()
+local function on_nth_tick_scroll()
     for _, player in pairs(game.connected_players) do
         local state = storage.current_mods_display
             and storage.current_mods_display[player.name]
@@ -545,7 +547,7 @@ script.on_init(function()
     end
 end)
 
-script.on_nth_tick(C.SCROLL_UPDATE_TICKS, on_nth_tick_6)
+script.on_nth_tick(C.SCROLL_UPDATE_TICKS, on_nth_tick_scroll)
 script.on_nth_tick(60 * 60 * 60, on_nth_tick_hour)
 script.on_configuration_changed(on_configuration_changed)
 script.on_event(defines.events.on_lua_shortcut, on_lua_shortcut)
@@ -615,6 +617,7 @@ if script.active_mods["factorio-display-current-mods-tests"] then
                 mod_count = state.mod_count,
                 entries = state.entries,
                 offset = state.offset,
+                scroll_accumulator = state.scroll_accumulator or 0,
                 cycle_length = state.cycle_length,
                 scrollable = state.scrollable,
                 ticker_offset_is_utf8_boundary = not offset_byte
@@ -663,8 +666,15 @@ if script.active_mods["factorio-display-current-mods-tests"] then
             reset_gui_location(get_test_player(player_index))
         end,
 
-        advance_ticker = function(player_index)
-            advance_player_ticker(get_test_player(player_index))
+        advance_ticker = function(player_index, ticks)
+            local player = get_test_player(player_index)
+            ticks = math.floor(ticks or 1)
+            if ticks < 1 or ticks > 3600 then
+                error("Ticker test tick count must be between 1 and 3600")
+            end
+            for _ = 1, ticks do
+                advance_player_ticker(player)
+            end
         end,
 
         profile_advance_ticker = function(player_index, iterations)
@@ -684,7 +694,7 @@ if script.active_mods["factorio-display-current-mods-tests"] then
                 "",
                 "[Current Mods Display performance] advance_player_ticker average per call (",
                 iterations,
-                " calls): ",
+                " game-tick calls): ",
                 profiler
             })
         end
