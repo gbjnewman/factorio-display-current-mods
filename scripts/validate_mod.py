@@ -105,16 +105,19 @@ def check_localisation():
 
 def check_runtime_cadence():
     source = (ROOT / "control.lua").read_text(encoding="utf-8")
+    constants = (ROOT / "constants.lua").read_text(encoding="utf-8")
     if re.search(r"script\.on_event\s*\(\s*defines\.events\.on_tick\b", source):
-        fail("The ticker must not use an every-tick handler")
+        fail("The ticker must use the scheduled on_nth_tick handler, not a direct on_tick handler")
     if not re.search(
-        r"script\.on_nth_tick\s*\(\s*C\.SCROLL_UPDATE_TICKS\s*,\s*on_nth_tick_6\s*\)",
+        r"script\.on_nth_tick\s*\(\s*C\.SCROLL_UPDATE_TICKS\s*,\s*on_nth_tick_scroll\s*\)",
         source,
     ):
-        fail("Missing scheduled ticker update registration")
-    if "SCROLL_UPDATE_TICKS = 6" not in (ROOT / "constants.lua").read_text(encoding="utf-8"):
-        fail("Ticker update cadence changed without updating the performance check")
-    print("PASS: scheduled ticker updates; no every-tick handler")
+        fail("Missing scheduled 60 Hz ticker update registration")
+    if not re.search(r"SCROLL_UPDATE_TICKS\s*=\s*1\b", constants):
+        fail("Ticker scheduler must run once per Factorio game tick")
+    if not re.search(r"SCROLL_UPDATES_PER_SECOND\s*=\s*60\b", constants):
+        fail("Ticker progress accumulator must use a 60 Hz time base")
+    print("PASS: scheduled 60 Hz ticker updates; no direct on_tick handler")
 
 
 def check_changelog(info):

@@ -7,4 +7,5 @@ Date: 04. 12. 2026
     - Choose between a draggable floating window and a docked top-left ticker.
     - Save the floating window position and snap it to screen edges.
     - Configure built-in mods, version display, count, separator and scroll speed.
+    - Keep ticker movement on a consistent 60 Hz update cadence.
 ---------------------------------------------------------------------------------------------------
